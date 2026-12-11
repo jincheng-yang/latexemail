@@ -26,23 +26,26 @@
       gap: 12px;
       flex-wrap: wrap;
     }
+    .control {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+    }
     button {
       padding: 10px 16px;
       font-size: 14px;
       cursor: pointer;
+    }
+    select {
+      padding: 10px 12px;
+      font-size: 14px;
     }
     #preview {
       border: 1px solid #ccc;
       padding: 16px;
       min-height: 120px;
       border-radius: 8px;
-    }
-    .math-inline {
-      display: inline-block;
-    }
-    .math-display {
-      display: block;
-      margin: 12px auto;
     }
     .note {
       color: #555;
@@ -70,18 +73,35 @@ $$
   </textarea>
 
   <div class="buttons">
+    <label class="control" for="fontSizeSelect">
+      Font size
+      <select id="fontSizeSelect">
+        <option value="10pt">10 pt</option>
+        <option value="11pt">11 pt</option>
+        <option value="12pt" selected>12 pt</option>
+        <option value="14pt">14 pt</option>
+        <option value="16pt">16 pt</option>
+      </select>
+    </label>
+    <label class="control" for="mailClientSelect">
+      Mail client
+      <select id="mailClientSelect">
+        <option value="standard" selected>Other</option>
+        <option value="apple-mail">Apple</option>
+      </select>
+    </label>
     <button id="renderBtn">Render Preview</button>
-    <button id="copyBtn">Copy Rendered HTML (SVG)</button>
-    <button id="copyPngBtn">Copy Rendered HTML (PNG)</button>
+    <button id="copyBtn">Copy (SVG)</button>
+    <button id="copyPngBtn">Copy (PNG)</button>
   </div>
 
+
   <p class="note">
-    This uses CodeCogs image URLs, so copied content will contain external image links.
-    Inline equations use CodeCogs baseline metadata for alignment while keeping the selected SVG or PNG output image.
     Use the PNG button if SVG images do not render correctly in your mail client.
   </p>
 
   <h2>Preview</h2>
+  <p class="note" id="renderStatus" role="status" aria-live="polite"></p>
   <div id="preview"></div>
 
   <script src="script.js"></script>
