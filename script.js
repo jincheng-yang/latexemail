@@ -6,7 +6,6 @@ function escapeHtml(text) {
 }
 
 const equationMetrics = new Map();
-const MATH_SCALE = 1.25;
 
 function equationUrl(equation, format = "svg") {
   const prefix = format === "png" ? "\\dpi{192}" : "";
@@ -57,35 +56,37 @@ function loadEquationMetrics(equation) {
   return equationMetrics.get(url);
 }
 
-async function latexToImg(latex, displayMode, format, fontPixels) {
+async function latexToImg(latex, displayMode, format, mathScale) {
   const trimmed = latex.trim();
   const mode = displayMode ? "\\displaystyle" : "\\inline";
   const equation = `${mode} {${trimmed}}{\\color{transparent}\\rule{0.01em}{1em}}`;
   const metrics = await loadEquationMetrics(equation);
-  // Scale dimensions and baseline depth together to keep math on the text baseline.
-  const pixels = value => Number((value * fontPixels * MATH_SCALE).toFixed(3));
-  const width = pixels(metrics.width);
-  const height = pixels(metrics.height);
+  // Size and align formulas relative to the recipient's text in every export.
+  const length = value => Number((value * mathScale).toFixed(6));
+  const width = length(metrics.width);
+  const height = length(metrics.height);
   const cls = displayMode ? "math-display" : "math-inline";
   const alt = escapeHtml(trimmed).replace(/"/g, "&quot;");
-  // Inline styles and explicit dimensions travel with the HTML into mail.
-  const style = `width:${width}px;height:${height}px;` + (displayMode
+  const style = `width:${width}em;height:${height}em;` + (displayMode
     ? "display:block;margin:0 auto;"
-    : `vertical-align:${pixels(-metrics.depth)}px;`);
-  const image = `<img class="${cls}" src="${equationUrl(equation, format)}" alt="${alt}" width="${width}" height="${height}" style="${style}">`;
+    : "");
+  // Omit the pixel-based HTML width/height attributes to preserve adaptation.
+  const image = `<img class="${cls}" src="${equationUrl(equation, format)}" alt="${alt}" style="${style}">`;
+  // Mail can copy an image's styles onto a surrounding span. Keep the inline
+  // baseline on our span so that Mail's image wrapper does not duplicate it.
   return displayMode
     ? `<div style="text-align:center;margin:0.75em 0;">${image}</div>`
-    : image;
+    : `<span style="vertical-align:${length(-metrics.depth)}em;">${image}</span>`;
 }
 
-async function renderInputToHtml(text, format, fontPixels) {
+async function renderInputToHtml(text, format, mathScale) {
   const parts = [];
   const math = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
   let end = 0;
   for (const match of text.matchAll(math)) {
     parts.push(escapeHtml(text.slice(end, match.index)).replace(/\n/g, "<br>"));
     const displayMode = match[1] !== undefined;
-    parts.push(latexToImg(displayMode ? match[1] : match[2], displayMode, format, fontPixels));
+    parts.push(latexToImg(displayMode ? match[1] : match[2], displayMode, format, mathScale));
     end = match.index + match[0].length;
   }
   parts.push(escapeHtml(text.slice(end)).replace(/\n/g, "<br>"));
@@ -112,42 +113,24 @@ const preview = document.getElementById("preview");
 const renderBtn = document.getElementById("renderBtn");
 const copyBtn = document.getElementById("copyBtn");
 const copyPngBtn = document.getElementById("copyPngBtn");
-const fontSizeSelect = document.getElementById("fontSizeSelect");
-const mailClientSelect = document.getElementById("mailClientSelect");
+const mathSizeSelect = document.getElementById("mathSizeSelect");
 const renderStatus = document.getElementById("renderStatus");
 let latestRender = 0;
 
-// iPadOS can report a Mac platform, but uses a different Mail composer.
-if (/Mac/.test(navigator.platform) && !(navigator.maxTouchPoints > 1)) {
-  mailClientSelect.value = "apple-mail";
-}
-
-function selectedTypography() {
-  const points = parseFloat(fontSizeSelect.value);
-  // macOS imports CSS pixels as native points, so 10pt (= 13.33px) pastes
-  // as about 13pt in Apple Mail. Use 10px there to request native 10pt.
-  // Other clients retain standard CSS points (1pt = 96/72 CSS pixels).
-  const appleMail = mailClientSelect.value === "apple-mail";
-  const fontSize = appleMail
-    ? `${points}px`
-    : `${points}pt`;
-  return { fontSize, fontPixels: points * (appleMail ? 1 : 96 / 72) };
-}
-
 async function refreshPreview(format = "svg") {
   const request = ++latestRender;
-  const { fontSize, fontPixels } = selectedTypography();
-  renderStatus.textContent = "Rendering…";
+  const mathScale = parseFloat(mathSizeSelect.value);
+  if (renderStatus) renderStatus.textContent = "Rendering…";
   try {
-    const content = await renderInputToHtml(input.value, format, fontPixels);
-    const html = `<div style="font-size:${fontSize};line-height:1.5;">${content}</div>`;
+    const content = await renderInputToHtml(input.value, format, mathScale);
+    const html = `<div>${content}</div>`;
     if (request === latestRender) {
       preview.innerHTML = html;
-      renderStatus.textContent = "";
+      if (renderStatus) renderStatus.textContent = "";
     }
     return html;
   } catch (error) {
-    if (request === latestRender) renderStatus.textContent = "Could not render equations: " + error.message;
+    if (request === latestRender && renderStatus) renderStatus.textContent = "Could not render equations: " + error.message;
     throw error;
   }
 }
@@ -157,8 +140,7 @@ function updatePreview() {
 }
 
 renderBtn.addEventListener("click", updatePreview);
-fontSizeSelect.addEventListener("change", updatePreview);
-mailClientSelect.addEventListener("change", updatePreview);
+mathSizeSelect.addEventListener("change", updatePreview);
 
 copyBtn.addEventListener("click", async () => {
   try {
